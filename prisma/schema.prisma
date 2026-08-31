@@ -1,0 +1,253 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Course {
+  id            String          @id @default(uuid())
+  name          String
+  track         String
+  startDate     DateTime
+  endDate       DateTime
+  modality      String
+  totalWorkload Int             @default(0)
+  status        String          @default("planned")
+  students      Student[]
+  teachers      CourseTeacher[]
+  blocks        Block[]
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+}
+
+enum StudentStatus {
+  ACTIVE
+  ON_LEAVE
+  GRADUATED
+  DROPPED_OUT
+}
+
+model Student {
+  id             String        @id @default(uuid())
+  userId         String        @unique
+  user           User          @relation(fields: [userId], references: [id])
+  fullName       String
+  documentId     String        @unique // CPF
+  birthDate      DateTime
+  phone          String?
+  enrollmentDate DateTime      @default(now())
+  status         StudentStatus @default(ACTIVE)
+  course         Course        @relation(fields: [courseId], references: [id])
+  courseId       String
+  evaluations    Evaluation[]
+  attendances    Attendance[]
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+}
+
+enum Contract {
+  CLT
+  PJ
+  VOLUNTEER
+}
+
+model Teacher {
+  id           String          @id @default(uuid())
+  userId       String          @unique
+  user         User            @relation(fields: [userId], references: [id])
+  fullName     String
+  specialty    String
+  contractType Contract
+  courses      CourseTeacher[]
+  lessons      Lesson[]
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+}
+
+enum TeacherRole {
+  MAIN
+  SUPPORT
+}
+
+model CourseTeacher {
+  courseId  String
+  teacherId String
+  role      TeacherRole
+  startDate DateTime    @default(now())
+  course    Course      @relation(fields: [courseId], references: [id])
+  teacher   Teacher     @relation(fields: [teacherId], references: [id])
+
+  @@id([courseId, teacherId])
+}
+
+model Block {
+  id          String       @id @default(uuid())
+  courseId    String
+  course      Course       @relation(fields: [courseId], references: [id])
+  blockNumber Int
+  name        String
+  startDate   DateTime
+  endDate     DateTime
+  workload    Int          @default(0)
+  lessons     Lesson[]
+  evaluations Evaluation[]
+  createdAt   DateTime     @default(now())
+
+  @@unique([courseId, blockNumber])
+}
+
+enum StudyModule {
+  FRONT
+  BACK
+  SOFT_SKILLS
+  EMPLOYABILITY
+}
+
+model Lesson {
+  id          String       @id @default(uuid())
+  blockId     String
+  block       Block        @relation(fields: [blockId], references: [id])
+  teacherId   String
+  teacher     Teacher      @relation(fields: [teacherId], references: [id])
+  topic       String
+  lessonDate  DateTime
+  startTime   DateTime
+  endTime     DateTime
+  module      StudyModule
+  attendances Attendance[]
+  createdAt   DateTime     @default(now())
+}
+
+model Attendance {
+  id            String   @id @default(uuid())
+  studentId     String
+  student       Student  @relation(fields: [studentId], references: [id])
+  lessonId      String
+  lesson        Lesson   @relation(fields: [lessonId], references: [id])
+  present       Boolean  @default(false)
+  justification String?
+  createdAt     DateTime @default(now())
+
+  @@unique([studentId, lessonId])
+}
+
+enum EvaluationType {
+  PROJECT
+  SOFT_SKILLS
+  SELF_ASSESSMENT
+}
+
+enum EvaluationStatus {
+  PENDING
+  GRADED
+}
+
+model Evaluation {
+  id             String           @id @default(uuid())
+  studentId      String
+  student        Student          @relation(fields: [studentId], references: [id])
+  blockId        String
+  block          Block            @relation(fields: [blockId], references: [id])
+  evaluationType EvaluationType
+  grade          Decimal          @db.Decimal(4, 2)
+  weight         Decimal          @default(1) @db.Decimal(4, 2)
+  evaluationDate DateTime         @default(now())
+  status         EvaluationStatus @default(PENDING)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+}
+
+model User {
+  id            String         @id @default(uuid())
+  username      String         @unique
+  email         String         @unique
+  passwordHash  String
+  isActive      Boolean        @default(true)
+  mfaEnabled    Boolean        @default(false)
+  lastLoginAt   DateTime?
+  student       Student?
+  teacher       Teacher?
+  roles         UserRole[]
+  loginAttempts LoginAttempt[]
+  authTokens    AuthToken[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+}
+
+enum UserRoleType {
+  ADMIN
+  TEACHER
+  STUDENT
+}
+
+model Role {
+  id          String           @id @default(uuid())
+  name        UserRoleType     @unique @default(STUDENT)
+  description String?
+  users       UserRole[]
+  permissions RolePermission[]
+}
+
+enum PermissionType {
+  CREATE
+  READ
+  UPDATE
+  DELETE
+}
+
+enum ResourceType {
+  COURSE
+  STUDENT
+  EVALUATION
+  ATTENDANCE
+}
+
+model Permission {
+  id       String           @id @default(uuid())
+  name     String           @unique // e.g. course:create, grade:write
+  resource ResourceType // course | student | evaluation | attendance...
+  action   PermissionType
+  roles    RolePermission[]
+}
+
+model UserRole {
+  userId     String
+  roleId     String
+  assignedAt DateTime @default(now())
+  user       User     @relation(fields: [userId], references: [id])
+  role       Role     @relation(fields: [roleId], references: [id])
+
+  @@id([userId, roleId])
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id])
+  permission   Permission @relation(fields: [permissionId], references: [id])
+
+  @@id([roleId, permissionId])
+}
+
+model LoginAttempt {
+  id          String   @id @default(uuid())
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id])
+  attemptedAt DateTime @default(now())
+  success     Boolean
+  ipAddress   String
+  userAgent   String?
+}
+
+model AuthToken {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  issuedAt  DateTime @default(now())
+  expiresAt DateTime
+  revoked   Boolean  @default(false)
+}
